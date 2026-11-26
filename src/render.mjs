@@ -42,13 +42,15 @@ export function renderSvg(value, { lastUpdated = null, timezone = CHART_DEFAULTS
   const thresholds = [0.25, 0.5, 0.75].map(q => positive[Math.max(0, Math.ceil(positive.length * q) - 1)] ?? 0);
   const levelOf = count => thresholds.filter(threshold => count > threshold).length;
   const compact = number => number === null ? labels.unavailable : new Intl.NumberFormat(language, { notation: 'compact', maximumFractionDigits: 2 }).format(number);
+  const gridLeft = 30;
+  const cellStep = 14;
   const cells = [];
   const months = [];
   let lastMonth = '';
   for (let cursor = new Date(gridStart), index = 0; cursor <= lastGrid; cursor.setUTCDate(cursor.getUTCDate() + 1), index++) {
     const date = cursor.toISOString().slice(0, 10);
-    const x = 30 + Math.floor(index / 7) * 14;
-    const y = 145 + (index % 7) * 14;
+    const x = gridLeft + Math.floor(index / 7) * cellStep;
+    const y = 145 + (index % 7) * cellStep;
     const future = date > today;
     const outside = date < first.toISOString().slice(0, 10);
     const known = Object.hasOwn(usage.daily, date) && !future && !outside;
@@ -59,10 +61,16 @@ export function renderSvg(value, { lastUpdated = null, timezone = CHART_DEFAULTS
     cells.push(`<rect x="${x}" y="${y}" width="10" height="10" rx="2" fill="${fill}" stroke="${stroke}"${!known && !future && !outside ? ' stroke-dasharray="2 2"' : ''}><title>${escapeXml(title)}</title></rect>`);
     const month = date.slice(0, 7);
     if (!future && !outside && month !== lastMonth) {
-      months.push(`<text x="${x}" y="134">${cursor.toLocaleString(language, { month: 'short', timeZone: 'UTC' })}</text>`);
+      months.push({ x, label: cursor.toLocaleString(language, { month: 'short', timeZone: 'UTC' }) });
       lastMonth = month;
     }
   }
+  // 月份标签左对齐周列，至少预留两列给中英文短月份。最后一个月以网格右边界为准。
+  const gridRight = gridLeft + (cells.length / 7) * cellStep;
+  const monthLabels = months
+    .filter(({ x }, index) => (months[index + 1]?.x ?? gridRight) - x >= 2 * cellStep)
+    .map(({ x, label }) => `<text x="${x}" y="134">${escapeXml(label)}</text>`)
+    .join('');
   const total = usage.summary.lifetimeTokens;
   // 两项连续天数均取官方汇总，保留上次同步时的数值。
   const longestStreak = usage.summary.longestStreakDays;
@@ -78,7 +86,7 @@ export function renderSvg(value, { lastUpdated = null, timezone = CHART_DEFAULTS
   <text x="30" y="77" class="label">${labels.total}</text><text x="30" y="106" class="metric">${escapeXml(compact(total))}</text>
   <text x="300" y="77" class="label">${labels.longestStreak}</text><text x="300" y="106" class="metric">${escapeXml(longestStreak === null ? labels.unavailable : labels.days(longestStreak))}</text>
   <text x="610" y="77" class="label">${labels.currentStreak}</text><text x="610" y="106" class="metric">${escapeXml(currentStreak === null ? labels.unavailable : labels.days(currentStreak))}</text>
-  <g class="muted">${months.join('')}</g>
+  <g class="muted">${monthLabels}</g>
   ${cells.join('\n  ')}
   <rect x="30" y="259" width="10" height="10" rx="2" fill="${palette.unknown}" stroke="${palette.outline}" stroke-dasharray="2 2"/><text x="47" y="268" class="muted">${labels.unknown}</text>
   <text x="620" y="268" class="muted">${labels.less}</text>${legend}<text x="735" y="268" class="muted">${labels.more}</text>

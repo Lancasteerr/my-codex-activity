@@ -8,6 +8,20 @@ import { serializeUsage } from '../src/data.mjs';
 import { git } from '../src/git.mjs';
 import { temporary, usage } from './helpers.mjs';
 
+test('chart: month labels need two week columns', () => {
+  const months = (date, language) => {
+    const svg = renderSvg(usage(), { now: new Date(date), language });
+    return Array.from(svg.matchAll(/<text x="\d+" y="134">([^<]+)<\/text>/gu), ([, label]) => label);
+  };
+  for (const [language, november, december] of [['en', 'Nov', 'Dec'], ['zh-CN', '11月', '12月']]) {
+    // 左端复现 11 月底的标签重叠，右端检查新月份何时取得第二列。
+    assert.equal(months('2026-11-15', language)[0], november);
+    assert.equal(months('2026-11-26', language)[0], december);
+    assert.equal(months('2026-12-01', language).at(-1), november);
+    assert.equal(months('2026-12-06', language).at(-1), december);
+  }
+});
+
 test('chart: deterministic same-day output, rolling unknown dates, actual upload commit time', async t => {
   const value = usage({ '2026-11-15': 0, '2026-11-14': 50 });
   const options = { lastUpdated: '2026-11-15T06:30:00Z', timezone: 'Asia/Singapore', now: new Date('2026-11-15T07:00:00Z') };
